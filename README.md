@@ -52,37 +52,37 @@ Real-time Driver Monitoring Dashboard
 
 🎥 Working
 
-Webcam
-   │
-   ▼
-Face Detection
-   │
-   ▼
-Eye Landmark Detection
-   │
-   ▼
-CNN Eye Classification
-   │
-   ▼
-EAR + MAR + PERCLOS
-   │
-   ▼
-Fatigue Score
-   │
-   ▼
-Alert Generation
+    Webcam
+      │
+      ▼
+    Face Detection
+      │
+      ▼
+    Eye Landmark Detection
+      │
+      ▼
+    CNN Eye Classification
+      │
+      ▼
+    EAR + MAR + PERCLOS
+      │
+      ▼
+    Fatigue Score
+      │
+      ▼
+    Alert Generation
 
 🛠 Tech Stack
 Technology	          Purpose
 
-Python	              Backend
-Flask	             Web Server
-OpenCV	          Image Processing
-MediaPipe	       Face Landmarks
-TensorFlow/Keras	 CNN Model
-HTML/CSS	         Frontend
-JavaScript	       Live Dashboard
-Chart.js	          Graphs
+Python	     -         Backend
+Flask	     -        Web Server
+OpenCV	     -     Image Processing
+MediaPipe	 -      Face Landmarks
+TensorFlow/Keras  -	 CNN Model
+HTML/CSS	  -       Frontend
+JavaScript	  -     Live Dashboard
+Chart.js	  -        Graphs
 
 📂 Project Structure
 driver_drowsiness_detection
@@ -148,11 +148,11 @@ http://localhost:5000
 🧠 Detection Logic
 Metric	             Purpose
 
- EAR	        Eye Closure Detection
- MAR	           Yawn Detection
- PERCLOS	    Fatigue Measurement
- Pitch	            Head Tilt
- Yaw        	   Head Rotation
+ EAR	  -      Eye Closure Detection
+ MAR	  -         Yawn Detection
+ PERCLOS  -	    Fatigue Measurement
+ Pitch	  -          Head Tilt
+ Yaw      -  	   Head Rotation
 
 
 🌍 Real World Applications
