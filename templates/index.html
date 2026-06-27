@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Driver Drowsiness Monitor</title>
+<style>
+  :root {
+    --bg:       #0a0c12;
+    --surface:  #111422;
+    --card:     #181c2e;
+    --border:   #252a3d;
+    --text:     #e8eaf6;
+    --muted:    #5c6280;
+    --green:    #00e676;
+    --amber:    #ffab40;
+    --red:      #ff1744;
+    --blue:     #448aff;
+    --purple:   #7c4dff;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;overflow-x:hidden;}
+
+  /* ── Header ── */
+  .header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10;}
+  .logo{display:flex;align-items:center;gap:10px;font-size:1rem;font-weight:700;letter-spacing:0.02em;}
+  .logo-icon{width:32px;height:32px;background:linear-gradient(135deg,#448aff,#7c4dff);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;}
+  .header-right{display:flex;align-items:center;gap:16px;}
+  .live-pill{display:flex;align-items:center;gap:6px;background:#00e67620;border:1px solid #00e67640;color:var(--green);font-size:0.72rem;font-weight:700;padding:4px 12px;border-radius:20px;letter-spacing:0.08em;}
+  .dot{width:7px;height:7px;background:var(--green);border-radius:50%;animation:blink 1.4s infinite;}
+  @keyframes blink{0%,100%{opacity:1;}50%{opacity:0.25;}}
+  .session{font-size:0.78rem;color:var(--muted);}
+  .status-badge{font-size:0.72rem;padding:4px 10px;border-radius:6px;font-weight:600;}
+  .status-connecting{background:#ffab4020;color:var(--amber);border:1px solid #ffab4040;}
+  .status-connected{background:#00e67620;color:var(--green);border:1px solid #00e67640;}
+  .status-error{background:#ff174420;color:var(--red);border:1px solid #ff174440;}
+
+  /* ── Layout ── */
+  .grid{display:grid;grid-template-columns:340px 1fr;grid-template-rows:auto auto auto;gap:16px;padding:16px;max-width:1400px;margin:0 auto;}
+
+  /* ── Panel ── */
+  .panel{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;}
+  .panel-label{font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:7px;}
+  .panel-label::before{content:'';display:block;width:3px;height:14px;background:var(--blue);border-radius:2px;}
+
+  /* ── Camera feed ── */
+  .feed-panel{grid-row:1/4;}
+  #webcam{width:100%;border-radius:10px;display:block;background:#000;min-height:260px;object-fit:cover;}
+  .feed-footer{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;}
+  .mini-stat{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;}
+  .mini-stat-label{font-size:0.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:3px;}
+  .mini-stat-value{font-size:1.1rem;font-weight:700;}
+
+  /* ── Score ── */
+  .score-panel{display:flex;flex-direction:column;gap:12px;}
+  .score-main{display:flex;align-items:center;gap:20px;}
+  .score-ring{position:relative;width:110px;height:110px;flex-shrink:0;}
+  .score-ring svg{width:100%;height:100%;}
+  .score-ring-num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  .score-ring-num span:first-child{font-size:2rem;font-weight:800;line-height:1;}
+  .score-ring-num span:last-child{font-size:0.62rem;font-weight:700;letter-spacing:0.08em;margin-top:2px;}
+  .score-info{flex:1;}
+  .score-level{font-size:1.3rem;font-weight:800;letter-spacing:0.05em;margin-bottom:6px;}
+  .score-desc{font-size:0.78rem;color:var(--muted);line-height:1.5;}
+  .score-bar-wrap{position:relative;height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin-top:4px;}
+  .score-bar{height:100%;border-radius:4px;transition:width 0.4s cubic-bezier(.4,0,.2,1),background 0.4s;}
+  .score-zones{display:flex;justify-content:space-between;font-size:0.62rem;color:var(--muted);margin-top:4px;}
+
+  /* ── Subscores ── */
+  .subscore-grid{display:flex;flex-direction:column;gap:8px;}
+  .subscore-row{display:flex;align-items:center;gap:10px;}
+  .subscore-name{font-size:0.7rem;color:var(--muted);width:80px;flex-shrink:0;}
+  .subscore-bar-bg{flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden;}
+  .subscore-bar-fill{height:100%;border-radius:3px;transition:width 0.3s,background 0.3s;}
+  .subscore-val{font-size:0.7rem;font-weight:600;width:28px;text-align:right;}
+
+  /* ── Signal cards ── */
+  .signals-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .sig-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+  .sig-card-label{font-size:0.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:5px;}
+  .sig-card-value{font-size:1.4rem;font-weight:700;line-height:1;margin-bottom:3px;transition:color 0.3s;}
+  .sig-card-status{font-size:0.65rem;color:var(--muted);}
+
+  /* ── Chart ── */
+  .chart-panel{grid-column:2/3;}
+  #chart-canvas{width:100%;height:140px;display:block;}
+
+  /* ── Alert log ── */
+  .log-panel{grid-column:2/3;}
+  .log-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+  .log-refresh{background:var(--surface);border:1px solid var(--border);color:var(--text);padding:4px 12px;border-radius:6px;cursor:pointer;font-size:0.72rem;}
+  .log-refresh:hover{background:var(--border);}
+  table{width:100%;border-collapse:collapse;font-size:0.76rem;}
+  th{text-align:left;color:var(--muted);font-weight:600;padding:6px 10px;border-bottom:1px solid var(--border);font-size:0.65rem;text-transform:uppercase;letter-spacing:0.07em;}
+  td{padding:8px 10px;border-bottom:1px solid var(--border);}
+  tr:last-child td{border-bottom:none;}
+  tr:hover td{background:var(--surface);}
+  .badge{padding:3px 9px;border-radius:8px;font-size:0.65rem;font-weight:700;letter-spacing:0.05em;}
+  .badge-critical{background:#ff174420;color:#ff6060;border:1px solid #ff174440;}
+  .badge-danger{background:#ff6d0020;color:#ff9040;border:1px solid #ff6d0040;}
+  .badge-warning{background:#ffab4020;color:#ffab40;border:1px solid #ffab4040;}
+  .badge-yawn{background:#448aff20;color:#448aff;border:1px solid #448aff40;}
+
+  /* ── Alerts overlay ── */
+  .alert-banner{display:none;position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:100;padding:12px 28px;border-radius:10px;font-weight:700;font-size:0.9rem;letter-spacing:0.04em;animation:slidein 0.3s ease;}
+  @keyframes slidein{from{transform:translateX(-50%) translateY(-10px);opacity:0;}to{transform:translateX(-50%) translateY(0);opacity:1;}}
+  .alert-critical{background:#ff1744;color:#fff;box-shadow:0 4px 20px #ff174460;}
+  .alert-danger{background:#ff6d00;color:#fff;box-shadow:0 4px 20px #ff6d0060;}
+  .alert-warning{background:#ffab40;color:#111;box-shadow:0 4px 20px #ffab4060;}
+</style>
+</head>
+<body>
+
+<div class="alert-banner" id="alert-banner">DROWSINESS ALERT</div>
+
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">&#128663;</div>
+    Driver Drowsiness Monitor
+  </div>
+  <div class="header-right">
+    <div class="live-pill"><div class="dot"></div>LIVE</div>
+    <div class="session" id="session-time">Session: 0:00</div>
+    <div class="status-badge status-connecting" id="conn-status">Connecting...</div>
+  </div>
+</header>
+
+<div class="grid">
+
+  <!-- Camera feed -->
+  <div class="panel feed-panel">
+    <div class="panel-label">Live Camera Feed</div>
+    <img id="webcam" alt="camera feed"/>
+    <div class="feed-footer">
+      <div class="mini-stat">
+        <div class="mini-stat-label">EAR</div>
+        <div class="mini-stat-value" id="m-ear" style="color:var(--green)">—</div>
+      </div>
+      <div class="mini-stat">
+        <div class="mini-stat-label">MAR</div>
+        <div class="mini-stat-value" id="m-mar" style="color:var(--green)">—</div>
+      </div>
+      <div class="mini-stat">
+        <div class="mini-stat-label">Pitch</div>
+        <div class="mini-stat-value" id="m-pitch" style="color:var(--muted)">—</div>
+      </div>
+      <div class="mini-stat">
+        <div class="mini-stat-label">Yaw</div>
+        <div class="mini-stat-value" id="m-yaw" style="color:var(--muted)">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Score panel -->
+  <div class="panel score-panel">
+    <div class="panel-label">Drowsiness Score</div>
+    <div class="score-main">
+      <div class="score-ring">
+        <svg viewBox="0 0 110 110">
+          <circle cx="55" cy="55" r="46" fill="none" stroke="#252a3d" stroke-width="10"/>
+          <circle cx="55" cy="55" r="46" fill="none" id="ring-arc"
+            stroke="#00e676" stroke-width="10"
+            stroke-linecap="round"
+            stroke-dasharray="289 289"
+            stroke-dashoffset="289"
+            transform="rotate(-90 55 55)"
+            style="transition:stroke-dashoffset 0.5s cubic-bezier(.4,0,.2,1),stroke 0.5s"/>
+        </svg>
+        <div class="score-ring-num">
+          <span id="score-num" style="color:var(--green)">0</span>
+          <span id="score-pct" style="color:var(--muted)">/100</span>
+        </div>
+      </div>
+      <div class="score-info">
+        <div class="score-level" id="score-level" style="color:var(--green)">SAFE</div>
+        <div class="score-desc" id="score-desc">Driver is alert and focused.</div>
+        <div class="score-bar-wrap" style="margin-top:10px;">
+          <div class="score-bar" id="score-bar" style="width:0%;background:var(--green)"></div>
+        </div>
+        <div class="score-zones">
+          <span>Safe</span><span>Warn</span><span>Danger</span><span>Critical</span>
+        </div>
+      </div>
+    </div>
+    <!-- Subscore breakdown -->
+    <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+      <div style="font-size:0.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;">Signal weights</div>
+      <div class="subscore-grid">
+        <div class="subscore-row">
+          <span class="subscore-name">EAR (40%)</span>
+          <div class="subscore-bar-bg"><div class="subscore-bar-fill" id="sb-ear" style="width:0%;background:var(--green)"></div></div>
+          <span class="subscore-val" id="sv-ear">0</span>
+        </div>
+        <div class="subscore-row">
+          <span class="subscore-name">PERCLOS (30%)</span>
+          <div class="subscore-bar-bg"><div class="subscore-bar-fill" id="sb-perclos" style="width:0%;background:var(--green)"></div></div>
+          <span class="subscore-val" id="sv-perclos">0</span>
+        </div>
+        <div class="subscore-row">
+          <span class="subscore-name">Yawn (20%)</span>
+          <div class="subscore-bar-bg"><div class="subscore-bar-fill" id="sb-yawn" style="width:0%;background:var(--green)"></div></div>
+          <span class="subscore-val" id="sv-yawn">0</span>
+        </div>
+        <div class="subscore-row">
+          <span class="subscore-name">Head (10%)</span>
+          <div class="subscore-bar-bg"><div class="subscore-bar-fill" id="sb-head" style="width:0%;background:var(--green)"></div></div>
+          <span class="subscore-val" id="sv-head">0</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Signal cards -->
+  <div class="panel">
+    <div class="panel-label">Live Signals</div>
+    <div class="signals-grid">
+      <div class="sig-card">
+        <div class="sig-card-label">EAR</div>
+        <div class="sig-card-value" id="c-ear">—</div>
+        <div class="sig-card-status" id="cs-ear">eyes open</div>
+      </div>
+      <div class="sig-card">
+        <div class="sig-card-label">MAR</div>
+        <div class="sig-card-value" id="c-mar">—</div>
+        <div class="sig-card-status" id="cs-mar">mouth closed</div>
+      </div>
+      <div class="sig-card">
+        <div class="sig-card-label">PERCLOS</div>
+        <div class="sig-card-value" id="c-perclos">—</div>
+        <div class="sig-card-status" id="cs-perclos">normal</div>
+      </div>
+      <div class="sig-card">
+        <div class="sig-card-label">Yawns</div>
+        <div class="sig-card-value" id="c-yawns" style="color:var(--blue)">0</div>
+        <div class="sig-card-status">this session</div>
+      </div>
+      <div class="sig-card">
+        <div class="sig-card-label">Pitch</div>
+        <div class="sig-card-value" id="c-pitch">—</div>
+        <div class="sig-card-status" id="cs-pitch">upright</div>
+      </div>
+      <div class="sig-card">
+        <div class="sig-card-label">Yaw</div>
+        <div class="sig-card-value" id="c-yaw">—</div>
+        <div class="sig-card-status" id="cs-yaw">forward</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="panel chart-panel">
+    <div class="panel-label">EAR &amp; MAR — last 60 seconds</div>
+    <canvas id="chart-canvas"></canvas>
+  </div>
+
+  <!-- Alert log -->
+  <div class="panel log-panel">
+    <div class="log-header">
+      <div class="panel-label" style="margin-bottom:0">Alert History</div>
+      <button class="log-refresh" onclick="loadLogs()">Refresh</button>
+    </div>
+    <table>
+      <thead><tr><th>Time</th><th>Event</th><th>Score</th><th>EAR</th><th>MAR</th><th>PERCLOS</th></tr></thead>
+      <tbody id="log-body"><tr><td colspan="6" style="color:var(--muted);text-align:center;padding:20px">No alerts yet</td></tr></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+// ── Chart (pure canvas — no library needed) ────
+var MAX_PTS = 180;
+var earBuf  = new Array(MAX_PTS).fill(null);
+var marBuf  = new Array(MAX_PTS).fill(null);
+var cvs     = document.getElementById('chart-canvas');
+var ctx     = cvs.getContext('2d');
+
+function drawChart() {
+  cvs.width  = cvs.offsetWidth  * devicePixelRatio;
+  cvs.height = cvs.offsetHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  var w = cvs.offsetWidth, h = cvs.offsetHeight;
+  var pad = {l:36,r:12,t:10,b:20};
+  var cw = w - pad.l - pad.r;
+  var ch = h - pad.t - pad.b;
+
+  ctx.clearRect(0,0,w,h);
+
+  // Grid
+  ctx.strokeStyle = '#252a3d';
+  ctx.lineWidth   = 0.5;
+  for (var i=0; i<=4; i++) {
+    var y = pad.t + ch*(1-i/4);
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillStyle='#5c6280'; ctx.font='10px Segoe UI';
+    ctx.textAlign='right';
+    ctx.fillText((i/4).toFixed(2), pad.l-4, y+3);
+  }
+
+  // EAR threshold line
+  var ty = pad.t + ch*(1-0.25);
+  ctx.strokeStyle='#ff174430'; ctx.lineWidth=1; ctx.setLineDash([4,4]);
+  ctx.beginPath(); ctx.moveTo(pad.l,ty); ctx.lineTo(w-pad.r,ty); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#ff4444'; ctx.font='10px Segoe UI'; ctx.textAlign='left';
+  ctx.fillText('EAR threshold',pad.l+4,ty-3);
+
+  // Draw line function
+  function drawLine(buf, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = 1.5;
+    ctx.lineJoin    = 'round';
+    ctx.beginPath();
+    var started = false;
+    for (var i=0; i<buf.length; i++) {
+      if (buf[i]===null) continue;
+      var x = pad.l + cw*(i/(buf.length-1));
+      var y = pad.t + ch*(1 - Math.min(Math.max(buf[i],0),1));
+      if (!started) { ctx.moveTo(x,y); started=true; }
+      else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+
+  drawLine(earBuf, '#00e676');
+  drawLine(marBuf, '#ffab40');
+
+  // Legend
+  ctx.lineWidth=2;
+  ctx.strokeStyle='#00e676'; ctx.beginPath(); ctx.moveTo(pad.l,h-6); ctx.lineTo(pad.l+16,h-6); ctx.stroke();
+  ctx.fillStyle='#e8eaf6'; ctx.font='10px Segoe UI'; ctx.textAlign='left'; ctx.fillText('EAR',pad.l+20,h-3);
+  ctx.strokeStyle='#ffab40'; ctx.beginPath(); ctx.moveTo(pad.l+54,h-6); ctx.lineTo(pad.l+70,h-6); ctx.stroke();
+  ctx.fillText('MAR',pad.l+74,h-3);
+}
+
+// ── Helpers ──────────────────────────────────
+function scoreColor(s) {
+  if (s < 30) return 'var(--green)';
+  if (s < 60) return 'var(--amber)';
+  if (s < 80) return '#ff6d00';
+  return 'var(--red)';
+}
+function scoreDesc(s, level) {
+  if (s < 30) return 'Driver is alert and focused.';
+  if (s < 60) return 'Showing early signs of fatigue. Stay alert.';
+  if (s < 80) return 'Drowsiness detected. Consider a break.';
+  return 'CRITICAL — Pull over safely immediately!';
+}
+function barColor(v) {
+  if (v < 40) return 'var(--green)';
+  if (v < 70) return 'var(--amber)';
+  return 'var(--red)';
+}
+function formatTime(s) {
+  return Math.floor(s/60)+':'+(s%60<10?'0':'')+(s%60);
+}
+var lastAlertTime = 0;
+// ── Audio alarm ───────────────────────────────
+var audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  return audioCtx;
+}
+
+function playBeep(freq, duration, volume) {
+  try {
+    var ctx = getAudioCtx();
+    var oscillator = ctx.createOscillator();
+    var gainNode   = ctx.createGain();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(ctx.destination);
+
+    oscillator.frequency.value = freq;
+    oscillator.type            = 'sine';
+
+    gainNode.gain.setValueAtTime(volume, ctx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+
+    oscillator.start(ctx.currentTime);
+    oscillator.stop(ctx.currentTime + duration);
+  } catch(e) {
+    console.error('Audio error:', e);
+  }
+}
+
+function playAlarm(level) {
+  if (level === 'critical') {
+    // Three urgent high beeps
+    playBeep(1200, 0.3, 1.0);
+    setTimeout(function(){ playBeep(1200, 0.3, 1.0); }, 350);
+    setTimeout(function(){ playBeep(1200, 0.3, 1.0); }, 700);
+  } else if (level === 'danger') {
+    // Two medium beeps
+    playBeep(880, 0.4, 0.8);
+    setTimeout(function(){ playBeep(880, 0.4, 0.8); }, 500);
+  } else {
+    // One gentle warning beep
+    playBeep(520, 0.5, 0.6);
+  }
+}
+var alertTimer    = null;
+function showAlert(level, score) {
+  var now = Date.now();
+  if (now - lastAlertTime < 5000) return;
+  lastAlertTime = now;
+  playAlarm(level);         
+  var banner = document.getElementById('alert-banner');
+  banner.className = 'alert-banner alert-'+level;
+  var msg = level==='critical' ? 'CRITICAL DROWSINESS — PULL OVER!' :
+            level==='danger'   ? 'DANGER — Take a break now!' :
+                                 'WARNING — Fatigue detected';
+  banner.textContent = msg;
+  banner.style.display = 'block';
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(function(){ banner.style.display='none'; }, 4000);
+}
+
+// ── Update UI ─────────────────────────────────
+function update(data) {
+  var frame = data.frame;
+  var s     = data.stats;
+  if (!s) return;
+
+  // Webcam
+  if (frame) {
+    document.getElementById('webcam').src =
+      'data:image/jpeg;base64,' + frame;
+  }
+
+  // Session time
+  document.getElementById('session-time').textContent =
+    'Session: ' + formatTime(s.session_time);
+
+  if (!s.face_detected) {
+    var noFaceLabel = s.level || 'NO FACE';
+    document.getElementById('score-level').textContent = noFaceLabel;
+    document.getElementById('score-level').style.color = 'var(--muted)';
+    document.getElementById('score-desc').textContent  =
+      noFaceLabel === 'NO CAMERA'
+        ? 'Camera not detected. Check connection & permissions.'
+        : 'No face in frame. Please position yourself in front of the camera.';
+    return;
+  }
+
+  var sc  = s.score;
+  var col = scoreColor(sc);
+
+  // Score ring (circumference 289)
+  var arc  = document.getElementById('ring-arc');
+  var pct  = sc / 100;
+  arc.setAttribute('stroke-dashoffset', 289 - 289*pct);
+  arc.setAttribute('stroke', col);
+
+  document.getElementById('score-num').textContent   = Math.round(sc);
+  document.getElementById('score-num').style.color   = col;
+  document.getElementById('score-level').textContent = s.level;
+  document.getElementById('score-level').style.color = col;
+  document.getElementById('score-desc').textContent  = scoreDesc(sc);
+  document.getElementById('score-bar').style.width      = sc+'%';
+  document.getElementById('score-bar').style.background = col;
+
+  // Subscores
+  var subs = [
+    ['ear',s.ear_s],['perclos',s.perclos_s],
+    ['yawn',s.yawn_s],['head',s.head_s]
+  ];
+  subs.forEach(function(x){
+    var bc = barColor(x[1]);
+    document.getElementById('sb-'+x[0]).style.width      = x[1]+'%';
+    document.getElementById('sb-'+x[0]).style.background = bc;
+    document.getElementById('sv-'+x[0]).textContent      = Math.round(x[1]);
+  });
+
+  // Mini stats (under camera)
+  var earOk  = s.ear  >= 0.25;
+  var marOk  = s.mar  < 0.6;
+  var pitOk  = s.pitch >= -10;
+  var yawOk  = Math.abs(s.yaw) <= 25;
+  document.getElementById('m-ear').textContent   = s.ear.toFixed(3);
+  document.getElementById('m-ear').style.color   = earOk?'var(--green)':'var(--red)';
+  document.getElementById('m-mar').textContent   = s.mar.toFixed(3);
+  document.getElementById('m-mar').style.color   = marOk?'var(--green)':'var(--amber)';
+  document.getElementById('m-pitch').textContent = s.pitch.toFixed(1)+'°';
+  document.getElementById('m-pitch').style.color = pitOk?'var(--muted)':'var(--red)';
+  document.getElementById('m-yaw').textContent   = s.yaw.toFixed(1)+'°';
+  document.getElementById('m-yaw').style.color   = yawOk?'var(--muted)':'var(--amber)';
+
+  // Signal cards
+  document.getElementById('c-ear').textContent    = s.ear.toFixed(3);
+  document.getElementById('c-ear').style.color    = earOk?'var(--green)':'var(--red)';
+  document.getElementById('cs-ear').textContent   = earOk?'eyes open ✓':'closing!';
+  document.getElementById('c-mar').textContent    = s.mar.toFixed(3);
+  document.getElementById('c-mar').style.color    = marOk?'var(--green)':'var(--amber)';
+  document.getElementById('cs-mar').textContent   = marOk?'closed ✓':'yawning!';
+  document.getElementById('c-perclos').textContent = s.perclos.toFixed(1)+'%';
+  document.getElementById('c-perclos').style.color = s.perclos<15?'var(--green)':'var(--amber)';
+  document.getElementById('cs-perclos').textContent= s.perclos<15?'normal ✓':'elevated';
+  document.getElementById('c-yawns').textContent  = s.yawn_total;
+  document.getElementById('c-pitch').textContent  = s.pitch.toFixed(1)+'°';
+  document.getElementById('c-pitch').style.color  = pitOk?'var(--green)':'var(--red)';
+  document.getElementById('cs-pitch').textContent = pitOk?'upright ✓':'drooping!';
+  document.getElementById('c-yaw').textContent    = s.yaw.toFixed(1)+'°';
+  document.getElementById('c-yaw').style.color    = yawOk?'var(--green)':'var(--amber)';
+  document.getElementById('cs-yaw').textContent   = yawOk?'forward ✓':'turned!';
+
+  // Chart
+  earBuf.shift(); earBuf.push(s.ear);
+  marBuf.shift(); marBuf.push(s.mar);
+  drawChart();
+
+  // Alert banner
+  if (sc >= 80)      showAlert('critical', sc);
+  else if (sc >= 60) showAlert('danger',   sc);
+  else if (sc >= 30) showAlert('warning',  sc);
+}
+
+// ── SSE connection ─────────────────────────────
+var connStatus = document.getElementById('conn-status');
+
+function connect() {
+  var es = new EventSource('/stream');
+
+  es.onopen = function() {
+    connStatus.textContent = 'Connected';
+    connStatus.className   = 'status-badge status-connected';
+    console.log('SSE connected');
+  };
+
+  es.onmessage = function(e) {
+    try {
+      var data = JSON.parse(e.data);
+      update(data);
+    } catch(ex) { console.error('Parse error:', ex); }
+  };
+
+  es.onerror = function() {
+    connStatus.textContent = 'Reconnecting...';
+    connStatus.className   = 'status-badge status-connecting';
+    es.close();
+    setTimeout(connect, 3000);
+  };
+}
+
+connect();
+
+// ── Alert log ─────────────────────────────────
+function badgeFor(ev) {
+  if (!ev) return 'badge-warning';
+  var e = String(ev).toLowerCase();
+  if (e.indexOf('critical') >= 0) return 'badge-critical';
+  if (e.indexOf('drowsy')   >= 0) return 'badge-danger';
+  if (e.indexOf('yawn')     >= 0) return 'badge-yawn';
+  return 'badge-warning';
+}
+
+window.loadLogs = function() {
+  fetch('/logs').then(function(r){return r.json();}).then(function(rows){
+    if (!rows.length) {
+      document.getElementById('log-body').innerHTML =
+        '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:20px">No alerts yet</td></tr>';
+      return;
+    }
+    document.getElementById('log-body').innerHTML = rows.map(function(r){
+      return '<tr><td>'+r.timestamp+'</td><td><span class="badge '+
+        badgeFor(r.event)+'">'+r.event+'</span></td><td>'+
+        r.score+'</td><td>'+r.ear+'</td><td>'+r.mar+'</td><td>'+
+        r.perclos+'%</td></tr>';
+    }).join('');
+  }).catch(function(err){ console.error('loadLogs error:', err); });
+};
+loadLogs();
+setInterval(loadLogs, 15000);
+// Unlock audio on first click anywhere
+document.addEventListener('click', function() {
+  getAudioCtx();
+}, { once: true });
+</script>
+</body>
+</html>
